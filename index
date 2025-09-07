@@ -1,0 +1,224 @@
+<!DOCTYPE html><html lang="pl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lista obecności (miesięczna)</title>
+<style>
+  :root{--pri:#0d6efd;--line:#000;--mut:#555;--bg:#f6f7fb}
+  *{box-sizing:border-box}
+  body{font-family:Arial,Helvetica,sans-serif;background:var(--bg);margin:16px;color:#000}
+  .sheet{max-width:900px;margin:0 auto}
+  .box{background:#fff;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.07);padding:16px;margin-bottom:14px}
+  h1{margin:0 0 10px;text-align:center}
+  label{font-weight:600;display:block;margin-top:6px}
+  input,select,button{width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;margin-top:6px}
+  button{background:var(--pri);color:#fff;border:none;cursor:pointer}
+  button:hover{filter:brightness(.96)}
+  .row{display:grid;gap:10px}
+  @media(min-width:860px){.row.col2{grid-template-columns:1fr 1fr}.row.col3{grid-template-columns:repeat(3,1fr)}}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .actions button{flex:1 1 180px}
+  .btn-ghost{background:#eee;color:#222}
+  .btn-red{background:#dc3545}
+  table{width:100%;border-collapse:collapse}
+  th,td{border:1px solid #222;padding:8px;text-align:center}
+  th{background:#e9f1ff}
+  td.l{text-align:left}
+  .status{cursor:pointer}
+  .badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:12px;border:1px solid #222}
+  .b-v{background:#cfe9cf}.b-x{background:#f3c8c8}.b-u{background:#ffe9b6}.b-l4{background:#cfe7f1}
+  .footer-grid{display:grid;grid-template-columns:1fr 260px;gap:12px}
+  .summary{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .sumcell{border:1px solid #000;border-radius:6px;padding:10px;text-align:center}
+  .sumlabel{font-size:12px;color:#000}
+  .sumbig{font-size:20px;font-weight:700}
+  .odom{border:1px solid #000;border-radius:6px;padding:10px}
+  .odom h4{margin:0 0 8px}
+  .odom .row{grid-template-columns:1fr 1fr}
+  .odom .big{font-size:18px;font-weight:700}
+  .note{font-size:12px;color:#000;margin-top:6px}
+  .form-header{border:2px solid #000;padding:10px;margin-bottom:10px;background:#fff}
+  .form-header .grid{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:10px}
+  .line{border-bottom:1px solid #000;height:28px}
+  .lbl{font-size:12px;color:#000;margin-top:2px}
+  @media print{
+    @page{size:A4;margin:12mm 12mm 14mm 12mm}
+    body{background:#fff;margin:0}
+    .sheet{max-width:100%;margin:0}
+    .box{box-shadow:none;border-radius:0;padding:8px;margin:0 0 8px}
+    .actions,.btn-ghost,.btn-red{display:none!important}
+    h1{margin-bottom:6px}
+    th{background:#eee}
+    .badge{background:#fff}
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <!-- Nagłówek jak na formularzu -->
+  <div class="form-header">
+    <div class="grid">
+      <div><div class="lbl">IMIĘ I NAZWISKO</div><div class="line" id="hlNameLine"></div></div>
+      <div><div class="lbl">AUTO</div><div class="line" id="hlCarLine"></div></div>
+      <div><div class="lbl">MIESIĄC / ROK</div><div class="line" id="hlMonthLine"></div></div>
+    </div>
+  </div>
+
+  <!-- Panel sterowania -->
+  <div class="box no-print">
+    <div class="row col3">
+      <div><label>Imię i nazwisko</label><input id="pName" placeholder="np. Jan Kowalski"></div>
+      <div><label>Auto</label><input id="pCar" placeholder="np. SC 123AB"></div>
+      <div class="row col2">
+        <div><label>Miesiąc</label><select id="pMonth"></select></div>
+        <div><label>Rok</label><input id="pYear" type="number" min="2000" max="2100"></div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn-ghost" id="workdaysV">✔️ Pn–Pt jako „V”</button>
+      <button class="btn-ghost" id="clearStatuses">Wyczyść statusy</button>
+      <button class="btn-ghost" id="printPage">🖨️ Drukuj</button>
+      <button id="savePdfNative">💾 Zapisz PDF</button>
+      <button id="exportCsv">⬇️ Eksport CSV</button>
+      <button class="btn-red" id="wipeAll">🗑️ Wyczyść miesiąc</button>
+    </div>
+  </div>
+
+  <!-- Tabela obecności -->
+  <div class="box">
+    <h1>LISTA OBECNOŚCI</h1>
+    <div class="row col3 no-print" style="margin-bottom:10px">
+      <div><label>Dzień z wybranego tygodnia</label><input id="weekAnchor" type="date"></div>
+      <div><label>Godzina przyjazdu</label><input id="tIn" type="time" value="06:00"></div>
+      <div><label>Godzina wyjazdu</label><input id="tOut" type="time" value="14:00"></div>
+      <div class="actions" style="grid-column:1/-1">
+        <button id="applyWeek">📌 Uzupełnij czasy w tym tygodniu</button>
+        <button class="btn-ghost" id="fillEmptyMonth">⚡ Uzupełnij puste czasy w całym miesiącu (dla V)</button>
+      </div>
+    </div>
+    <table id="tab">
+      <thead>
+        <tr>
+          <th>DZIEŃ</th>
+          <th>STATUS</th>
+          <th>GODZ. PRZYJAZDU</th>
+          <th>GODZ. WYJAZDU</th>
+          <th>UWAGI</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Podsumowanie + licznik -->
+  <div class="footer-grid">
+    <div class="box">
+      <div class="summary">
+        <div class="sumcell"><div class="sumlabel">DNI</div><div class="sumbig" id="sumDays">0</div></div>
+        <div class="sumcell"><div class="sumlabel">WOLNYCH</div><div class="sumbig" id="sumOff">0</div></div>
+        <div class="sumcell"><div class="sumlabel">WEEK</div><div class="sumbig" id="sumWeekendWork">0</div></div>
+        <div class="sumcell"><div class="sumlabel">URLOP</div><div class="sumbig" id="sumVacation">0</div></div>
+        <div class="sumcell"><div class="sumlabel">L4</div><div class="sumbig" id="sumSick">0</div></div>
+      </div>
+    </div>
+    <div class="box odom">
+      <h4>LICZNIK</h4>
+      <div class="row">
+        <div><label>Początek</label><input id="odoStart" type="number"></div>
+        <div><label>Koniec</label><input id="odoEnd" type="number"></div>
+      </div>
+      <div><span>KILOMETRY: </span><span class="big" id="odoKm">0</span></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+(()=>{
+const SKEY="presence_month_v3";
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const months=["Styczeń","Luty","Marzec","Kwiecień","Maj","Czerwiec","Lipiec","Sierpień","Wrzesień","Październik","Listopad","Grudzień"];
+function key(y,m){return `${SKEY}:${y}-${pad(m)}`;}
+function load(y,m){try{return JSON.parse(localStorage.getItem(key(y,m)))||{meta:{},days:{},odo:{start:"",end:""}}}catch(e){return {meta:{},days:{},odo:{start:"",end:""}}}}
+function save(y,m,obj){localStorage.setItem(key(y,m),JSON.stringify(obj));}
+function daysInMonth(y,m){return new Date(y,m,0).getDate()}
+function weekday(y,m,d){return new Date(y,m-1,d).getDay()||7}
+
+const statusCycle=["V","X","URLOP","L4",""];
+function statusBadge(s){if(s==="V")return'<span class="badge b-v">V</span>';if(s==="X")return'<span class="badge b-x">X</span>';if(s==="URLOP")return'<span class="badge b-u">URLOP</span>';if(s==="L4")return'<span class="badge b-l4">L4</span>';return'—';}
+
+function render(){
+  const y=+$("#pYear").value, m=+$("#pMonth").value;
+  const data=load(y,m);
+  data.meta.name=$("#pName").value; data.meta.car=$("#pCar").value; save(y,m,data);
+  $("#hlNameLine").textContent=" "+(data.meta.name||"");
+  $("#hlCarLine").textContent=" "+(data.meta.car||"");
+  $("#hlMonthLine").textContent=" "+months[m-1]+" / "+y;
+
+  const n=daysInMonth(y,m), tb=$("#tab tbody"); tb.innerHTML="";
+  for(let d=1; d<=n; d++){
+    const rec=data.days[d]||{};
+    const wd=["Pn","Wt","Śr","Cz","Pt","Sb","Nd"][weekday(y,m,d)-1];
+    const tr=document.createElement("tr");
+    tr.innerHTML=`<td><b>${d}</b> ${wd}</td>
+    <td class="status" data-d="${d}">${statusBadge(rec.status||"")}</td>
+    <td><input type="time" data-f="in" data-d="${d}" value="${rec.in||""}"></td>
+    <td><input type="time" data-f="out" data-d="${d}" value="${rec.out||""}"></td>
+    <td><input type="text" data-f="note" data-d="${d}" value="${rec.note||""}"></td>`;
+    tb.appendChild(tr);
+  }
+  tb.querySelectorAll(".status").forEach(el=>el.onclick=()=>{
+    const d=+el.dataset.d, obj=load(y,m), rec=obj.days[d]||{};
+    const cur=rec.status||""; const next=statusCycle[(statusCycle.indexOf(cur)+1)%statusCycle.length];
+    rec.status=next; obj.days[d]=rec; save(y,m,obj);
+    el.innerHTML=statusBadge(next); updateSummary();
+  });
+  tb.querySelectorAll("input").forEach(inp=>inp.onchange=()=>{
+    const d=+inp.dataset.d, f=inp.dataset.f; const obj=load(y,m); const rec=obj.days[d]||{};
+    rec[f]=inp.value; obj.days[d]=rec; save(y,m,obj);
+  });
+  $("#odoStart").value=data.odo.start||""; $("#odoEnd").value=data.odo.end||""; updateOdo(); updateSummary();
+}
+function updateSummary(){
+  const y=+$("#pYear").value, m=+$("#pMonth").value, obj=load(y,m), n=daysInMonth(y,m);
+  let dni=0,off=0,wk=0,u=0,l4=0;
+  for(let d=1; d<=n; d++){const r=obj.days[d]||{},w=weekday(y,m,d);
+    if(r.status==="V"){dni++;if(w>=6)wk++;}
+    if(r.status==="X"&&w<=5)off++;
+    if(r.status==="URLOP")u++;
+    if(r.status==="L4")l4++;
+  }
+  $("#sumDays").textContent=dni;$("#sumOff").textContent=off;$("#sumWeekendWork").textContent=wk;$("#sumVacation").textContent=u;$("#sumSick").textContent=l4;
+}
+function updateOdo(){const y=+$("#pYear").value,m=+$("#pMonth").value,obj=load(y,m);
+  obj.odo.start=$("#odoStart").value.trim();obj.odo.end=$("#odoEnd").value.trim();save(y,m,obj);
+  const s=+obj.odo.start||0,e=+obj.odo.end||0;$("#odoKm").textContent=Math.max(0,e-s);
+}
+["odoStart","odoEnd"].forEach(id=>$("#"+id).oninput=updateOdo);
+
+$("#workdaysV").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value,obj=load(y,m),n=daysInMonth(y,m);
+  for(let d=1;d<=n;d++){if([1,2,3,4,5].includes(weekday(y,m,d))){const r=obj.days[d]||{};r.status=r.status||"V";obj.days[d]=r;}}
+  save(y,m,obj);render();};
+$("#clearStatuses").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value,obj=load(y,m),n=daysInMonth(y,m);
+  for(let d=1;d<=n;d++){if(obj.days[d])obj.days[d].status="";}save(y,m,obj);render();};
+$("#wipeAll").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value;
+  if(!confirm("Wyczyścić wszystkie wpisy?"))return;save(y,m,{meta:{name:$("#pName").value,car:$("#pCar").value},days:{},odo:{start:"",end:""}});render();};
+$("#printPage").onclick=()=>window.print();
+$("#savePdfNative").onclick=()=>{try{if(window.Android&&typeof window.Android.savePdf==="function"){window.Android.savePdf();}else{window.print();}}catch(e){window.print();}};
+
+function getWeekRange(a){const d=new Date(a+"T00:00:00");if(isNaN(d))return null;const g=(d.getDay()||7);const mon=new Date(d);mon.setDate(d.getDate()-(g-1));const sun=new Date(mon);sun.setDate(mon.getDate()+6);return{from:mon,to:sun};}
+$("#applyWeek").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value,rng=getWeekRange($("#weekAnchor").value);if(!rng){alert("Wybierz datę tygodnia");return;}
+  const tIn=$("#tIn").value,tOut=$("#tOut").value,obj=load(y,m),n=daysInMonth(y,m);
+  for(let d=1;d<=n;d++){const dt=new Date(`${y}-${pad(m)}-${pad(d)}T00:00:00`);
+    if(dt>=rng.from&&dt<=rng.to){const rec=obj.days[d]||{};if(rec.status==="V"){if(!rec.in)rec.in=tIn;if(!rec.out)rec.out=tOut;obj.days[d]=rec;}}}
+  save(y,m,obj);render();};
+$("#fillEmptyMonth").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value,tIn=$("#tIn").value,tOut=$("#tOut").value,obj=load(y,m),n=daysInMonth(y,m);
+  for(let d=1;d<=n;d++){const rec=obj.days[d]||{};if(rec.status==="V"){if(!rec.in)rec.in=tIn;if(!rec.out)rec.out=tOut;obj.days[d]=rec;}}save(y,m,obj);render();};
+
+["pYear","pMonth","pName","pCar"].forEach(id=>$("#"+id).onchange=render);
+render();
+})();
+</script>
+</body>
+</html>
