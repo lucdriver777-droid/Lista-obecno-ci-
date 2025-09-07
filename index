@@ -84,7 +84,7 @@
     </div>
   </div>
 
-  <!-- Tabela obecności -->
+  <!-- Tabela -->
   <div class="box">
     <h1>LISTA OBECNOŚCI</h1>
     <div class="row col3 no-print" style="margin-bottom:10px">
@@ -96,6 +96,7 @@
         <button class="btn-ghost" id="fillEmptyMonth">⚡ Uzupełnij puste czasy w całym miesiącu (dla V)</button>
       </div>
     </div>
+
     <table id="tab">
       <thead>
         <tr>
@@ -127,7 +128,7 @@
         <div><label>Początek</label><input id="odoStart" type="number"></div>
         <div><label>Koniec</label><input id="odoEnd" type="number"></div>
       </div>
-      <div><span>KILOMETRY: </span><span class="big" id="odoKm">0</span></div>
+      <div style="margin-top:8px"><span>KILOMETRY: </span><span class="big" id="odoKm">0</span></div>
     </div>
   </div>
 
@@ -145,78 +146,123 @@ function save(y,m,obj){localStorage.setItem(key(y,m),JSON.stringify(obj));}
 function daysInMonth(y,m){return new Date(y,m,0).getDate()}
 function weekday(y,m,d){return new Date(y,m-1,d).getDay()||7}
 
+// Inicjalizacja miesiąc/rok
+const mSel=$("#pMonth"); months.forEach((n,i)=>{const o=document.createElement("option");o.value=String(i+1);o.textContent=n;mSel.appendChild(o);});
+const now=new Date(); $("#pYear").value=now.getFullYear(); mSel.value=String(now.getMonth()+1);
+$("#weekAnchor").value = new Date().toISOString().slice(0,10);
+
 const statusCycle=["V","X","URLOP","L4",""];
-function statusBadge(s){if(s==="V")return'<span class="badge b-v">V</span>';if(s==="X")return'<span class="badge b-x">X</span>';if(s==="URLOP")return'<span class="badge b-u">URLOP</span>';if(s==="L4")return'<span class="badge b-l4">L4</span>';return'—';}
+function statusBadge(s){
+  if(s==="V") return '<span class="badge b-v">V</span>';
+  if(s==="X") return '<span class="badge b-x">X</span>';
+  if(s==="URLOP") return '<span class="badge b-u">URLOP</span>';
+  if(s==="L4") return '<span class="badge b-l4">L4</span>';
+  return '<span class="muted">—</span>';
+}
 
 function render(){
   const y=+$("#pYear").value, m=+$("#pMonth").value;
   const data=load(y,m);
+
+  // meta + nagłówki drukowe
   data.meta.name=$("#pName").value; data.meta.car=$("#pCar").value; save(y,m,data);
   $("#hlNameLine").textContent=" "+(data.meta.name||"");
   $("#hlCarLine").textContent=" "+(data.meta.car||"");
   $("#hlMonthLine").textContent=" "+months[m-1]+" / "+y;
 
+  // tabela
   const n=daysInMonth(y,m), tb=$("#tab tbody"); tb.innerHTML="";
   for(let d=1; d<=n; d++){
     const rec=data.days[d]||{};
     const wd=["Pn","Wt","Śr","Cz","Pt","Sb","Nd"][weekday(y,m,d)-1];
     const tr=document.createElement("tr");
-    tr.innerHTML=`<td><b>${d}</b> ${wd}</td>
-    <td class="status" data-d="${d}">${statusBadge(rec.status||"")}</td>
-    <td><input type="time" data-f="in" data-d="${d}" value="${rec.in||""}"></td>
-    <td><input type="time" data-f="out" data-d="${d}" value="${rec.out||""}"></td>
-    <td><input type="text" data-f="note" data-d="${d}" value="${rec.note||""}"></td>`;
+    tr.innerHTML=`<td class="l"><b>${d}</b> <span style="color:#555">${wd}</span></td>
+      <td class="status" data-d="${d}">${statusBadge(rec.status||"")}</td>
+      <td><input type="time" data-f="in" data-d="${d}" value="${rec.in||""}"></td>
+      <td><input type="time" data-f="out" data-d="${d}" value="${rec.out||""}"></td>
+      <td class="l"><input type="text" data-f="note" data-d="${d}" value="${(rec.note||"").replace(/"/g,'&quot;')}"></td>`;
     tb.appendChild(tr);
   }
+
+  // klikany status
   tb.querySelectorAll(".status").forEach(el=>el.onclick=()=>{
     const d=+el.dataset.d, obj=load(y,m), rec=obj.days[d]||{};
     const cur=rec.status||""; const next=statusCycle[(statusCycle.indexOf(cur)+1)%statusCycle.length];
     rec.status=next; obj.days[d]=rec; save(y,m,obj);
-    el.innerHTML=statusBadge(next); updateSummary();
+    el.innerHTML=statusBadge(next);
+    updateSummary();
   });
+
+  // inputy
   tb.querySelectorAll("input").forEach(inp=>inp.onchange=()=>{
     const d=+inp.dataset.d, f=inp.dataset.f; const obj=load(y,m); const rec=obj.days[d]||{};
     rec[f]=inp.value; obj.days[d]=rec; save(y,m,obj);
   });
-  $("#odoStart").value=data.odo.start||""; $("#odoEnd").value=data.odo.end||""; updateOdo(); updateSummary();
+
+  // licznik
+  $("#odoStart").value=data.odo.start||""; $("#odoEnd").value=data.odo.end||"";
+  updateOdo();
+  updateSummary();
 }
+
+// podsumowanie (mała tabelka)
 function updateSummary(){
   const y=+$("#pYear").value, m=+$("#pMonth").value, obj=load(y,m), n=daysInMonth(y,m);
-  let dni=0,off=0,wk=0,u=0,l4=0;
-  for(let d=1; d<=n; d++){const r=obj.days[d]||{},w=weekday(y,m,d);
-    if(r.status==="V"){dni++;if(w>=6)wk++;}
-    if(r.status==="X"&&w<=5)off++;
-    if(r.status==="URLOP")u++;
-    if(r.status==="L4")l4++;
+  let dni=0, off=0, wk=0, urlop=0, l4=0;
+  for(let d=1; d<=n; d++){
+    const r=obj.days[d]||{}, w=weekday(y,m,d);
+    if(r.status==="V"){ dni++; if(w>=6) wk++; }
+    if(r.status==="X" && w<=5){ off++; }
+    if(r.status==="URLOP"){ urlop++; }
+    if(r.status==="L4"){ l4++; }
   }
-  $("#sumDays").textContent=dni;$("#sumOff").textContent=off;$("#sumWeekendWork").textContent=wk;$("#sumVacation").textContent=u;$("#sumSick").textContent=l4;
+  $("#sumDays").textContent=dni;
+  $("#sumOff").textContent=off;
+  $("#sumWeekendWork").textContent=wk;
+  $("#sumVacation").textContent=urlop;
+  $("#sumSick").textContent=l4;
 }
-function updateOdo(){const y=+$("#pYear").value,m=+$("#pMonth").value,obj=load(y,m);
-  obj.odo.start=$("#odoStart").value.trim();obj.odo.end=$("#odoEnd").value.trim();save(y,m,obj);
-  const s=+obj.odo.start||0,e=+obj.odo.end||0;$("#odoKm").textContent=Math.max(0,e-s);
+
+// licznik km
+function updateOdo(){
+  const y=+$("#pYear").value, m=+$("#pMonth").value, obj=load(y,m);
+  obj.odo.start=$("#odoStart").value.trim();
+  obj.odo.end=$("#odoEnd").value.trim();
+  save(y,m,obj);
+  const s=+obj.odo.start||0, e=+obj.odo.end||0;
+  $("#odoKm").textContent = Math.max(0, e - s);
 }
 ["odoStart","odoEnd"].forEach(id=>$("#"+id).oninput=updateOdo);
 
+// Akcje zbiorcze
 $("#workdaysV").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value,obj=load(y,m),n=daysInMonth(y,m);
-  for(let d=1;d<=n;d++){if([1,2,3,4,5].includes(weekday(y,m,d))){const r=obj.days[d]||{};r.status=r.status||"V";obj.days[d]=r;}}
-  save(y,m,obj);render();};
+  for(let d=1; d<=n; d++){ if([1,2,3,4,5].includes(weekday(y,m,d))){ const r=obj.days[d]||{}; r.status=r.status||"V"; obj.days[d]=r; } }
+  save(y,m,obj); render(); };
 $("#clearStatuses").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value,obj=load(y,m),n=daysInMonth(y,m);
-  for(let d=1;d<=n;d++){if(obj.days[d])obj.days[d].status="";}save(y,m,obj);render();};
+  for(let d=1; d<=n; d++){ if(obj.days[d]) obj.days[d].status=""; } save(y,m,obj); render(); };
 $("#wipeAll").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value;
-  if(!confirm("Wyczyścić wszystkie wpisy?"))return;save(y,m,{meta:{name:$("#pName").value,car:$("#pCar").value},days:{},odo:{start:"",end:""}});render();};
+  if(!confirm("Wyczyścić wszystkie wpisy?")) return;
+  save(y,m,{meta:{name:$("#pName").value,car:$("#pCar").value},days:{},odo:{start:"",end:""}}); render(); };
+
+// Druk / PDF
 $("#printPage").onclick=()=>window.print();
-$("#savePdfNative").onclick=()=>{try{if(window.Android&&typeof window.Android.savePdf==="function"){window.Android.savePdf();}else{window.print();}}catch(e){window.print();}};
+$("#savePdfNative").onclick=()=>{ try{ if(window.Android && typeof window.Android.savePdf==="function"){ window.Android.savePdf(); } else { window.print(); } } catch(e){ window.print(); } };
 
-function getWeekRange(a){const d=new Date(a+"T00:00:00");if(isNaN(d))return null;const g=(d.getDay()||7);const mon=new Date(d);mon.setDate(d.getDate()-(g-1));const sun=new Date(mon);sun.setDate(mon.getDate()+6);return{from:mon,to:sun};}
-$("#applyWeek").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value,rng=getWeekRange($("#weekAnchor").value);if(!rng){alert("Wybierz datę tygodnia");return;}
+// Uzupełnianie tygodnia
+function getWeekRange(a){const d=new Date(a+"T00:00:00"); if(isNaN(d)) return null; const g=(d.getDay()||7); const mon=new Date(d); mon.setDate(d.getDate()-(g-1)); const sun=new Date(mon); sun.setDate(mon.getDate()+6); return {from:mon,to:sun};}
+$("#applyWeek").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value,rng=getWeekRange($("#weekAnchor").value); if(!rng){alert("Wybierz datę tygodnia");return;}
   const tIn=$("#tIn").value,tOut=$("#tOut").value,obj=load(y,m),n=daysInMonth(y,m);
-  for(let d=1;d<=n;d++){const dt=new Date(`${y}-${pad(m)}-${pad(d)}T00:00:00`);
-    if(dt>=rng.from&&dt<=rng.to){const rec=obj.days[d]||{};if(rec.status==="V"){if(!rec.in)rec.in=tIn;if(!rec.out)rec.out=tOut;obj.days[d]=rec;}}}
-  save(y,m,obj);render();};
+  for(let d=1; d<=n; d++){ const dt=new Date(`${y}-${pad(m)}-${pad(d)}T00:00:00`);
+    if(dt>=rng.from && dt<=rng.to){ const rec=obj.days[d]||{}; if(rec.status==="V"){ if(!rec.in) rec.in=tIn; if(!rec.out) rec.out=tOut; obj.days[d]=rec; } } }
+  save(y,m,obj); render(); };
 $("#fillEmptyMonth").onclick=()=>{const y=+$("#pYear").value,m=+$("#pMonth").value,tIn=$("#tIn").value,tOut=$("#tOut").value,obj=load(y,m),n=daysInMonth(y,m);
-  for(let d=1;d<=n;d++){const rec=obj.days[d]||{};if(rec.status==="V"){if(!rec.in)rec.in=tIn;if(!rec.out)rec.out=tOut;obj.days[d]=rec;}}save(y,m,obj);render();};
+  for(let d=1; d<=n; d++){ const rec=obj.days[d]||{}; if(rec.status==="V"){ if(!rec.in) rec.in=tIn; if(!rec.out) rec.out=tOut; obj.days[d]=rec; } }
+  save(y,m,obj); render(); };
 
+// Re-render przy zmianie meta
 ["pYear","pMonth","pName","pCar"].forEach(id=>$("#"+id).onchange=render);
+
+// start
 render();
 })();
 </script>
